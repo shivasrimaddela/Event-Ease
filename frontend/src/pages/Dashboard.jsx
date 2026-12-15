@@ -20,7 +20,7 @@ const Dashboard = () => {
 
   const fetchEvents = async () => {
     try {
-      const res = await api.get("/events");
+      const res = await api.get("/events/mine");
       if (Array.isArray(res.data)) {
         setEvents(res.data);
       }

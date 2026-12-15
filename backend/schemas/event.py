@@ -13,3 +13,4 @@ class EventCreate(BaseModel):
 
 class EventOut(EventCreate):
     id: str
+    created_by: Optional[str] = None

@@ -15,6 +15,10 @@ const EventDetails = () => {
   const [formData, setFormData] = useState({ college: "", phone: "" });
   const [registered, setRegistered] = useState(false); // track if registered
 
+  // Only the event's creator (or an admin) can see who registered.
+  const canManage = (ev) =>
+    !!user && !!ev && (ev.created_by === user.id || user.roles?.includes("admin"));
+
   
   useEffect(() => {
   const fetchEvent = async () => {
@@ -39,7 +43,7 @@ const EventDetails = () => {
       }
 
       // Fetch participants if organizer
-      if (user?.roles.includes("organizer")) {
+      if (canManage(eventRes.data)) {
         const participantsRes = await api.get(
           `/events/${id}/participants`,
           { headers: { Authorization: `Bearer ${token}` } }
@@ -146,7 +150,7 @@ const EventDetails = () => {
       )}
 
       {/* Participants List for Organizer */}
-      {user?.roles.includes("organizer") && (
+      {canManage(event) && (
         <div className="w-full max-w-4xl mx-auto mt-10">
           <h2 className="text-3xl font-bold text-purple-700 mb-4">Participants ({participants.length})</h2>
           {participants.length === 0 ? (

@@ -15,7 +15,8 @@ def event_helper(event) -> dict:
         "description": event.get("description", ""),
         "schedule": event.get("schedule", ""),
         "rules": event.get("rules", ""),
-        "contact": event.get("contact", "")
+        "contact": event.get("contact", ""),
+        "created_by": event.get("created_by"),
     }
 
 def registration_helper(reg) -> dict:

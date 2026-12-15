@@ -3,18 +3,30 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 
 from database import db
-from deps import ORGANIZER, parse_object_id, require_role
+from deps import ADMIN, ORGANIZER, parse_object_id, require_role
 from models.helpers import event_helper
 from schemas.event import EventCreate, EventOut
 
 router = APIRouter()
 
+
+async def get_owned_event(event_id: str, user: dict) -> dict:
+    """Load an event the user may manage: its creator, or any admin."""
+    event = await db.events.find_one({"_id": parse_object_id(event_id, "Event")})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if event.get("created_by") != user["id"] and ADMIN not in user["roles"]:
+        raise HTTPException(status_code=403, detail="You can only manage events you created")
+    return event
+
+
 # -------------------
-# Create Event (Organizer Only)
+# Create Event (Organizer)
 # -------------------
 @router.post("/", response_model=EventOut)
 async def create_event(event: EventCreate, user: dict = Depends(require_role(ORGANIZER))):
-    result = await db.events.insert_one(event.dict())
+    doc = {**event.model_dump(), "created_by": user["id"]}
+    result = await db.events.insert_one(doc)
     return event_helper(await db.events.find_one({"_id": result.inserted_id}))
 
 # -------------------
@@ -28,6 +40,14 @@ async def list_events():
     return events
 
 # -------------------
+# Events created by the current organizer
+# (declared before /{event_id} so "mine" isn't parsed as an id)
+# -------------------
+@router.get("/mine", response_model=list[EventOut])
+async def my_events(user: dict = Depends(require_role(ORGANIZER))):
+    return [event_helper(e) async for e in db.events.find({"created_by": user["id"]})]
+
+# -------------------
 # Get single event (Everyone)
 # -------------------
 @router.get("/{event_id}", response_model=EventOut)
@@ -39,11 +59,11 @@ async def get_event(event_id: str):
     return event_helper(event)
 
 # -------------------
-# Get participants of an event (Organizer Only)
+# Get participants of an event (Owner or admin)
 # -------------------
 @router.get("/{event_id}/participants", response_model=List[dict])
 async def get_event_participants(event_id: str, user: dict = Depends(require_role(ORGANIZER))):
-    parse_object_id(event_id, "Event")
+    await get_owned_event(event_id, user)
     participants = []
 
     async for registration in db.registrations.find({"event_id": event_id}):
@@ -58,31 +78,20 @@ async def get_event_participants(event_id: str, user: dict = Depends(require_rol
     return participants
 
 # -------------------
-# Edit Event (Organizer Only)
+# Edit Event (Owner or admin)
 # -------------------
 @router.put("/{event_id}", response_model=EventOut)
 async def edit_event(event_id: str, updated_event: EventCreate, user: dict = Depends(require_role(ORGANIZER))):
-    oid = parse_object_id(event_id, "Event")
-    event = await db.events.find_one({"_id": oid})
-    if not event:
-        raise HTTPException(status_code=404, detail="Event not found")
-    
-    await db.events.update_one({"_id": oid}, {"$set": updated_event.dict()})
-    updated = await db.events.find_one({"_id": oid})
-    return event_helper(updated)
+    event = await get_owned_event(event_id, user)
+    await db.events.update_one({"_id": event["_id"]}, {"$set": updated_event.model_dump()})
+    return event_helper(await db.events.find_one({"_id": event["_id"]}))
 
 # -------------------
-# Delete Event (Organizer Only)
+# Delete Event (Owner or admin)
 # -------------------
 @router.delete("/{event_id}")
 async def delete_event(event_id: str, user: dict = Depends(require_role(ORGANIZER))):
-    oid = parse_object_id(event_id, "Event")
-    event = await db.events.find_one({"_id": oid})
-    if not event:
-        raise HTTPException(status_code=404, detail="Event not found")
-    
-    await db.events.delete_one({"_id": oid})
-    # Optionally, delete related registrations
+    event = await get_owned_event(event_id, user)
+    await db.events.delete_one({"_id": event["_id"]})
     await db.registrations.delete_many({"event_id": event_id})
-    
     return {"detail": "Event deleted successfully"}
