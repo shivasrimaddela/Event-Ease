@@ -1,66 +1,71 @@
-from fastapi import APIRouter, HTTPException
+"""User administration. Every route requires the admin role.
+
+Before this, these routes had no authentication at all: anyone could list every
+user's email, delete accounts, or PUT {"roles": ["organizer"]} on themselves.
+"""
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
 from database import db
-from bson import ObjectId
+from deps import ADMIN, VALID_ROLES, parse_object_id, require_role
+from models.helpers import user_helper
 from schemas.user import UserOut
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_role(ADMIN))])
 
-# -------------------
-# Get all users
-# -------------------
+
+class UserUpdate(BaseModel):
+    # Explicit allowlist of editable fields. Anything else in the body is ignored,
+    # which prevents mass assignment of roles, email or password hashes.
+    name: str = Field(min_length=1, max_length=100)
+
+
+class RolesUpdate(BaseModel):
+    roles: List[str] = Field(min_length=1)
+
+
 @router.get("/", response_model=list[UserOut])
 async def get_all_users():
-    users = []
-    async for u in db.users.find():
-        users.append({
-            "id": str(u["_id"]),
-            "name": u["name"],
-            "email": u["email"],
-            "roles": u.get("roles", ["participant"])
-        })
-    return users
+    return [user_helper(u) async for u in db.users.find()]
 
-# -------------------
-# Get user by ID
-# -------------------
+
 @router.get("/{user_id}", response_model=UserOut)
 async def get_user(user_id: str):
-    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    user = await db.users.find_one({"_id": parse_object_id(user_id, "User")})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    return {
-        "id": str(user["_id"]),
-        "name": user["name"],
-        "email": user["email"],
-        "roles": user.get("roles", ["participant"])
-    }
+    return user_helper(user)
 
-# -------------------
-# Update user
-# -------------------
+
 @router.put("/{user_id}", response_model=UserOut)
-async def update_user(user_id: str, updated_data: dict):
-    if "password" in updated_data:
-        from auth import hash_password
-        updated_data["password"] = hash_password(updated_data["password"])
-
-    await db.users.update_one({"_id": ObjectId(user_id)}, {"$set": updated_data})
-    user = await db.users.find_one({"_id": ObjectId(user_id)})
-    if not user:
+async def update_user(user_id: str, update: UserUpdate):
+    oid = parse_object_id(user_id, "User")
+    result = await db.users.update_one({"_id": oid}, {"$set": {"name": update.name}})
+    if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="User not found")
-    return {
-        "id": str(user["_id"]),
-        "name": user["name"],
-        "email": user["email"],
-        "roles": user.get("roles", ["participant"])
-    }
+    return user_helper(await db.users.find_one({"_id": oid}))
 
-# -------------------
-# Delete user
-# -------------------
+
+@router.put("/{user_id}/roles", response_model=UserOut)
+async def set_user_roles(user_id: str, update: RolesUpdate):
+    invalid = set(update.roles) - VALID_ROLES
+    if invalid:
+        raise HTTPException(status_code=422, detail=f"Unknown roles: {sorted(invalid)}")
+    oid = parse_object_id(user_id, "User")
+    roles = sorted(set(update.roles))
+    result = await db.users.update_one({"_id": oid}, {"$set": {"roles": roles}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user_helper(await db.users.find_one({"_id": oid}))
+
+
 @router.delete("/{user_id}")
 async def delete_user(user_id: str):
-    result = await db.users.delete_one({"_id": ObjectId(user_id)})
+    oid = parse_object_id(user_id, "User")
+    result = await db.users.delete_one({"_id": oid})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="User not found")
+    await db.registrations.delete_many({"user_id": user_id})
     return {"message": "User deleted successfully"}
