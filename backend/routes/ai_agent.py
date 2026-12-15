@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from database import db
 import google.generativeai as genai
-from config import GEMINI_API_KEY
+from config import GEMINI_API_KEY, GEMINI_MODEL
 from deps import get_current_user
 
 if GEMINI_API_KEY:
@@ -16,6 +16,8 @@ class AIRequest(BaseModel):
 
 @router.post("/ask")
 async def ask_ai(request: AIRequest, current_user: dict = Depends(get_current_user)):
+    if not GEMINI_API_KEY:
+        raise HTTPException(status_code=503, detail="The assistant is not configured (GEMINI_API_KEY is empty)")
     question = request.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question is required")
@@ -25,7 +27,7 @@ async def ask_ai(request: AIRequest, current_user: dict = Depends(get_current_us
         if "organizer" not in current_user.get("roles", []):
             raise HTTPException(status_code=403, detail="Only organizers can generate descriptions")
         try:
-            model = genai.GenerativeModel("gemini-1.5-flash")
+            model = genai.GenerativeModel(GEMINI_MODEL)
             response = model.generate_content(f"Generate event description for:\n{question}")
             return {"answer": response.text}
         except Exception as e:
@@ -57,7 +59,7 @@ async def ask_ai(request: AIRequest, current_user: dict = Depends(get_current_us
         )
 
     try:
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         response = model.generate_content(f"Here are matching events:\n{event_context}\nQuestion: {question}")
         return {"answer": response.text}
     except Exception as e:
