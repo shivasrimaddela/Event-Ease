@@ -2,10 +2,11 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from database import db
 import google.generativeai as genai
-import os
 from jose import jwt
+from config import GEMINI_API_KEY, JWT_SECRET, JWT_ALGORITHM
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
 
 router = APIRouter()
 
@@ -18,7 +19,7 @@ async def get_current_user(request: Request):
         scheme, token = auth_header.split()
         if scheme.lower() != "bearer":
             raise HTTPException(status_code=401, detail="Invalid auth scheme")
-        payload = jwt.decode(token, os.getenv("JWT_SECRET"), algorithms=["HS256"])
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         return payload
     except Exception:
         raise HTTPException(status_code=401, detail="Invalid token")
