@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from database import db
-from deps import get_current_user
+from deps import PARTICIPANT, get_current_user
 from schemas.user import UserCreate
 from pydantic import BaseModel, EmailStr
 from auth import hash_password, verify_password, create_access_token
@@ -23,15 +23,19 @@ async def signup(user: UserCreate):
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    user_dict = user.dict()
-    user_dict["password"] = hash_password(user_dict.pop("password"))
+    user_dict = {
+        "name": user.name,
+        "email": user.email,
+        "password": hash_password(user.password),
+        "roles": [PARTICIPANT],  # never taken from the request
+    }
     res = await db.users.insert_one(user_dict)
 
     user_info = {
         "id": str(res.inserted_id),
         "name": user.name,
         "email": user.email,
-        "roles": user.roles
+        "roles": user_dict["roles"],
     }
 
     token = create_access_token({"sub": str(res.inserted_id)})

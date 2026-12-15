@@ -11,24 +11,16 @@ const Signup = () => {
     email: "",
     name: "",
     password: "",
-    roles: ["participant"],
   });
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    if (name === "roles") {
-      setForm({ ...form, roles: [value] });
-    } else {
-      setForm({ ...form, [name]: value });
-    }
-  };
+  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
       const res = await signup(form);
       toast.success("Signup Successful!");
-      navigate(res.user.roles.includes("organizer") ? "/dashboard" : "/");
+      navigate("/");
     } catch (err) {
       toast.error(err.response?.data?.message || "Signup failed!");
     }
@@ -94,6 +86,7 @@ const Signup = () => {
               <input
                 type="password"
                 name="password"
+                minLength={8}
                 placeholder="••••••••"
                 value={form.password}
                 onChange={handleChange}
@@ -102,18 +95,9 @@ const Signup = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">I am an</label>
-              <select
-                name="roles"
-                value={form.roles[0]}
-                onChange={handleChange}
-                className="mt-1 w-full p-3 bg-slate-100 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
-              >
-                <option value="participant">Participant</option>
-                <option value="organizer">Organizer</option>
-              </select>
-            </div>
+            <p className="text-sm text-gray-500">
+              New accounts are participants. Want to organize events? Ask an admin to upgrade your account.
+            </p>
 
             {/* Styled Button */}
             <button
