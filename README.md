@@ -30,7 +30,7 @@ Follow these instructions to get a copy of the project up and running on your lo
 
 1.  **Clone the repository:**
     ```bash
-    git clone [https://github.com/vk-2828/EventEase.git](https://github.com/vk-2828/EventEase.git)
+    git clone [https://github.com/shivasrimaddela/Event-Ease.git](https://github.com/shivasrimaddela/Event-Ease.git)
     cd EventEase
     ```
 
