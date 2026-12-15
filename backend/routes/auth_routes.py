@@ -1,11 +1,9 @@
 from fastapi import APIRouter, HTTPException, Depends
-from fastapi.security import OAuth2PasswordBearer
 from database import db
-from jose import jwt
+from deps import get_current_user
 from schemas.user import UserCreate
 from pydantic import BaseModel, EmailStr
 from auth import hash_password, verify_password, create_access_token
-from config import JWT_SECRET, JWT_ALGORITHM
 
 router = APIRouter()
 
@@ -36,11 +34,7 @@ async def signup(user: UserCreate):
         "roles": user.roles
     }
 
-    token = create_access_token({
-        "sub": str(res.inserted_id),       # store user id
-        "email": user.email,               # ✅ include email for /me
-        "roles": user.roles
-    })
+    token = create_access_token({"sub": str(res.inserted_id)})
     return {"user": user_info, "access_token": token, "token_type": "bearer"}
 
 
@@ -60,37 +54,14 @@ async def signin(user: UserLogin):
         "roles": db_user.get("roles", ["participant"])
     }
 
-    token = create_access_token({
-        "sub": str(db_user["_id"]),        # store user id
-        "email": db_user["email"],         # ✅ include email for /me
-        "roles": db_user.get("roles", ["participant"])
-    })
+    token = create_access_token({"sub": str(db_user["_id"])})
 
     return {"user": user_info, "access_token": token, "token_type": "bearer"}
 
 
 # -------------------
-# Get current user dependency
+# Current user
 # -------------------
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/signin")
-
-async def get_current_user(token: str = Depends(oauth2_scheme)):
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        email: str = payload.get("email")   # ✅ get email from token
-        if email is None:
-            raise HTTPException(status_code=401, detail="Token missing email")
-
-        db_user = await db.users.find_one({"email": email})
-        if not db_user:
-            raise HTTPException(status_code=401, detail="User not found")
-
-        return {
-            "id": str(db_user["_id"]),
-            "email": db_user["email"],
-            "name": db_user["name"],
-            "roles": db_user.get("roles", ["participant"])
-        }
-
-    except Exception:
-        raise HTTPException(status_code=401, detail="Could not validate credentials")
+@router.get("/me", response_model=dict)
+async def me(user: dict = Depends(get_current_user)):
+    return user
