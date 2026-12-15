@@ -5,7 +5,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 
 from database import db
-from deps import PARTICIPANT, require_role
+from deps import PARTICIPANT, parse_object_id, require_role
 from models.helpers import event_helper
 from schemas.registration import RegistrationCreate, RegistrationOut
 
@@ -32,6 +32,10 @@ def registration_helper(registration) -> dict:
 async def register_event(
     registration: RegistrationCreate, user: dict = Depends(require_role(PARTICIPANT))
 ):
+    event_oid = parse_object_id(registration.event_id, "Event")
+    if not await db.events.find_one({"_id": event_oid}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Event not found")
+
     existing = await db.registrations.find_one({
         "user_id": user["id"],
         "event_id": registration.event_id,
